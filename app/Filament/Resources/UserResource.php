@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Exports\UsersHrExport;
 use App\Filament\Resources\UserResource\Pages;
 use App\Filament\Resources\UserResource\RelationManagers;
 use App\Filament\Resources\UserResource\Widgets\UsersStatsOverview;
@@ -18,6 +19,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Support\Facades\Log;
+use pxlrbt\FilamentExcel\Actions\Tables\ExportAction;
 use pxlrbt\FilamentExcel\Actions\Tables\ExportBulkAction;
 use Filament\Pages\Actions\CreateAction;
 use App\Notifications\UserReactivated;
@@ -577,13 +579,31 @@ class UserResource extends Resource
                         \Auth::user()->hasAnyRole('RH Corp', 'Administrador','RH')
                     ),
             ])
+            ->headerActions([
+                ExportAction::make('export_users')
+                    ->label('Exportar Usuarios')
+                    ->icon('heroicon-o-arrow-down-tray')
+                    ->color('success')
+                    ->visible(fn (): bool => UsersHrExport::canExport(auth()->user()))
+                    ->exports([
+                        UsersHrExport::make(),
+                    ]),
+            ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
                     Tables\Actions\DeleteBulkAction::make()
                         ->visible(fn()=>VisorRoleHelper::canEdit()),
                 ]),
-                ExportBulkAction::make(),
+                ExportBulkAction::make()
+                    ->label('Exportar seleccionados')
+                    ->visible(fn (): bool => UsersHrExport::canExport(auth()->user()))
+                    ->exports([
+                        UsersHrExport::make(),
+                    ]),
             ])->modifyQueryUsing(function (Builder $query) {
+                if (auth()->user()->hasAnyRole(UsersHrExport::GLOBAL_EXPORT_ROLES)) {
+                    return;
+                }
                 // Si el usuario tiene el rol "Jefe RH", filtrar por su sede_id
                 if (auth()->user()->hasAnyRole('RH','Gerente')) {
                     $query->where('sede_id', \auth()->user()->sede_id);
